@@ -1,7 +1,7 @@
 import { GeocodingApi, Configuration } from "../src";
 // @ts-ignore
 import { shouldRunIntegrationTests, apiKey } from "./utils";
-import { disableFetchMocks, enableFetchMocks } from "jest-fetch-mock";
+import fetchMock from "jest-fetch-mock";
 
 const euBaseUrl = "https://api-eu.stadiamaps.com";
 const address = "Põhja pst 27";
@@ -72,20 +72,12 @@ const mockRes = {
 };
 
 describe("GeocodingApi unit tests", () => {
-  const config = new Configuration({ basePath: euBaseUrl });
+  const config = new Configuration({ basePath: euBaseUrl, fetchApi: fetchMock });
   const api = new GeocodingApi(config);
-
-  beforeAll(() => {
-    enableFetchMocks();
-  });
 
   beforeEach(() => {
     fetchMock.resetMocks();
     fetchMock.mockResponse(JSON.stringify(mockRes));
-  });
-
-  afterAll(() => {
-    disableFetchMocks();
   });
 
   test("EU endpoint is used in request URL", async () => {

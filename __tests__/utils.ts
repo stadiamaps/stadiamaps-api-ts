@@ -2,7 +2,7 @@ import * as dotenv from "dotenv";
 import * as _ from "lodash";
 import { diff } from "jest-diff";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 export const shouldRunIntegrationTests =
   process.env.RUN_INTEGRATION_TESTS === "true";
 export const apiKey = process.env.API_KEY;

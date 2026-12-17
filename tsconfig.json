@@ -9,6 +9,7 @@
     "rootDir": "./src",
     "outDir": "dist",
     "esModuleInterop": true,
+    "types": ["jest", "node"],
     "strict": true,
     "sourceMap": true,
     "isolatedModules": true

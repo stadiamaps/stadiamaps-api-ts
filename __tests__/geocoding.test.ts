@@ -6,7 +6,7 @@ import {
 } from "../src";
 // @ts-ignore
 import { shouldRunIntegrationTests, apiKey } from "./utils";
-import { disableFetchMocks, enableFetchMocks } from "jest-fetch-mock";
+import fetchMock from "jest-fetch-mock";
 
 // Fixtures captured from the API
 const address = "Põhja pst 27";
@@ -211,11 +211,12 @@ const mockResV2Parsed: GeocodeResponseEnvelopePropertiesV2 = {
 const mockResAutocompleteV2 = {
   geocoding: {
     attribution: "https://stadiamaps.com/attribution/",
+    query: { size: 1, text: "Seoul" },
   },
   type: "FeatureCollection",
   features: [
     {
-      // type: "Feature",
+      type: "Feature",
       geometry: null,
       properties: {
         gid: "whosonfirst:locality:102026327",
@@ -235,7 +236,8 @@ const mockResAutocompleteV2Parsed: GeocodeResponseEnvelopePropertiesV2 = {
   type: "FeatureCollection",
   features: [
     {
-      // type: "Feature",
+      type: "Feature",
+      geometry: null,
       properties: {
         gid: "whosonfirst:locality:102026327",
         layer: "locality",
@@ -277,19 +279,11 @@ function assertResponseEqualsMockV2(
 }
 
 describe("GeocodingApi V1 unit tests", () => {
-  const api = new GeocodingApi();
-
-  beforeAll(() => {
-    enableFetchMocks();
-  });
+  const api = new GeocodingApi(new Configuration({ fetchApi: fetchMock }));
 
   beforeEach(() => {
     fetchMock.resetMocks();
     fetchMock.mockResponse(JSON.stringify(mockRes));
-  });
-
-  afterAll(() => {
-    disableFetchMocks();
   });
 
   test("autocomplete endpoint data parsing", async () => {
@@ -340,6 +334,36 @@ describe("GeocodingApi V1 unit tests", () => {
     assertResponseEqualsMock(res);
   });
 
+  test("bulk geocoding serializes all three query variants", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify([]));
+
+    await api.searchBulk({
+      bulkRequest: [
+        {
+          endpoint: "/v1/search/structured",
+          query: { address: "Põhja puiestee 27", country: "EE", county: "Tallinn" },
+        },
+        { endpoint: "/v1/search", query: { text: "Tallinn" } },
+        {
+          endpoint: "/v1/reverse",
+          query: { pointLat: 59.436884, pointLon: 24.742595 },
+        },
+      ],
+    });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual([
+      {
+        endpoint: "/v1/search/structured",
+        query: { address: "Põhja puiestee 27", country: "EE", county: "Tallinn" },
+      },
+      { endpoint: "/v1/search", query: { text: "Tallinn" } },
+      {
+        endpoint: "/v1/reverse",
+        query: { "point.lat": 59.436884, "point.lon": 24.742595 },
+      },
+    ]);
+  });
+
   test("reverse endpoint data parsing", async () => {
     const res = await api.reverse({
       pointLat: kultuurikatel.geometry.coordinates[1],
@@ -376,19 +400,11 @@ describe("GeocodingApi V1 unit tests", () => {
 });
 
 describe("GeocodingApi Autocomplete V2 unit tests", () => {
-  const api = new GeocodingApi();
-
-  beforeAll(() => {
-    enableFetchMocks();
-  });
+  const api = new GeocodingApi(new Configuration({ fetchApi: fetchMock }));
 
   beforeEach(() => {
     fetchMock.resetMocks();
     fetchMock.mockResponse(JSON.stringify(mockResAutocompleteV2));
-  });
-
-  afterAll(() => {
-    disableFetchMocks();
   });
 
   test("autocomplete endpoint data parsing", async () => {
@@ -404,19 +420,11 @@ describe("GeocodingApi Autocomplete V2 unit tests", () => {
 });
 
 describe("GeocodingApi V2 unit tests", () => {
-  const api = new GeocodingApi();
-
-  beforeAll(() => {
-    enableFetchMocks();
-  });
+  const api = new GeocodingApi(new Configuration({ fetchApi: fetchMock }));
 
   beforeEach(() => {
     fetchMock.resetMocks();
     fetchMock.mockResponse(JSON.stringify(mockResV2));
-  });
-
-  afterAll(() => {
-    disableFetchMocks();
   });
 
   test("place detail endpoint data parsing", async () => {

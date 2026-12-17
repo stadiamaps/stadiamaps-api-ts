@@ -4,6 +4,8 @@ import {
   RouteRequest,
   RoutingWaypointTypeEnum,
   RouteSummary,
+  RouteSummaryFromJSON,
+  RouteSummaryToJSON,
   NearestRoadsRequest,
   MatrixRequest,
   IsochroneRequest,
@@ -11,11 +13,13 @@ import {
   TraceAttributesRequest,
   DistanceUnit,
   OptimizedRouteRequest,
+  instanceOfMapMatchRouteResponse,
+  instanceOfOsrmMapMatchResponse,
   instanceOfOsrmRouteResponse,
   instanceOfRouteResponse,
 } from "../src";
 import { shouldRunIntegrationTests, apiKey } from "./utils";
-import { disableFetchMocks, enableFetchMocks } from "jest-fetch-mock";
+import fetchMock from "jest-fetch-mock";
 
 const locationA = {
   lon: -76.306572,
@@ -6554,18 +6558,10 @@ function assertRouteSummaryEquals(summary: RouteSummary, obj: any) {
 }
 
 describe("GeospatialApi unit tests", () => {
-  const api = new RoutingApi();
-
-  beforeAll(() => {
-    enableFetchMocks();
-  });
+  const api = new RoutingApi(new Configuration({ fetchApi: fetchMock }));
 
   beforeEach(() => {
     fetchMock.resetMocks();
-  });
-
-  afterAll(() => {
-    disableFetchMocks();
   });
 
   test("route endpoint data parsing", async () => {
@@ -6606,6 +6602,43 @@ describe("GeospatialApi unit tests", () => {
     expect(res).toBeApproximatelyEquivalent(matrixMockRes);
   });
 
+  test("matrix responses preserve waypoint names and per-connection costs", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({
+        sources: [{ lat: 59.436874, lon: 24.74263, name: "origin" }],
+        targets: [{ lat: 59.439089, lon: 24.74252, name: "destination" }],
+        sources_to_targets: [
+          [
+            {
+              from_index: 0,
+              to_index: 0,
+              time: 337,
+              distance: 0.782,
+              cost: 1017.229,
+            },
+          ],
+        ],
+        units: "kilometers",
+      }),
+    );
+
+    const response = await api.timeDistanceMatrix({
+      matrixRequest: {
+        sources: [{ lat: 59.436884, lon: 24.742595, name: "origin" }],
+        targets: [{ lat: 59.4391, lon: 24.7427, name: "destination" }],
+        costing: "auto",
+      },
+    });
+
+    expect(response.sources[0].name).toBe("origin");
+    expect(response.targets[0].name).toBe("destination");
+    expect(response.sourcesToTargets[0][0]).toMatchObject({
+      fromIndex: 0,
+      toIndex: 0,
+      cost: 1017.229,
+    });
+  });
+
   test("isochrone endpoint data parsing", async () => {
     fetchMock.mockResponseOnce(JSON.stringify(isochroneMockRes));
 
@@ -6613,6 +6646,66 @@ describe("GeospatialApi unit tests", () => {
     expect(fetchMock.mock.calls.length).toEqual(1);
 
     expect(res).toBeApproximatelyEquivalent(isochroneMockRes);
+  });
+
+  test("reverse isochrones serialize flags and decode location features", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            geometry: {
+              type: "MultiPoint",
+              coordinates: [[24.74263, 59.436874]],
+            },
+            properties: { location_index: 0, type: "snapped" },
+          },
+        ],
+      }),
+    );
+
+    const response = await api.isochrone({
+      isochroneRequest: {
+        locations: [{ lat: 59.436884, lon: 24.742595 }],
+        costing: "pedestrian",
+        contours: [{ time: 1 }],
+        reverse: true,
+        showLocations: true,
+      },
+    });
+
+    expect(
+      JSON.parse(fetchMock.mock.calls[0][1]?.body as string),
+    ).toMatchObject({
+      reverse: true,
+      show_locations: true,
+    });
+    expect(response.features[0].properties).toMatchObject({
+      locationIndex: 0,
+      type: "snapped",
+    });
+  });
+
+  test("route summaries round-trip signed and fractional floor levels", () => {
+    const wireSummary = {
+      ...mockRouteRes.trip.legs[0].summary,
+      has_toll: false,
+      has_highway: false,
+      has_ferry: false,
+      level_changes: [
+        [0, -1.5],
+        [9, 0],
+      ],
+    };
+
+    const summary = RouteSummaryFromJSON(wireSummary);
+    const levelChanges: [number, number][] | undefined = summary.levelChanges;
+    expect(levelChanges).toEqual([
+      [0, -1.5],
+      [9, 0],
+    ]);
+    expect(RouteSummaryToJSON(summary)).toEqual(wireSummary);
   });
 
   test("optimized_route endpoint data parsing", async () => {
@@ -6633,6 +6726,77 @@ describe("GeospatialApi unit tests", () => {
     expect(fetchMock.mock.calls.length).toEqual(1);
 
     expect(res).toBeApproximatelyEquivalent(mapMatchMockRes);
+  });
+
+  test("map_match decodes the OSRM response variant", async () => {
+    fetchMock.mockResponseOnce(
+      JSON.stringify({
+        code: "Ok",
+        matchings: [
+          {
+            confidence: 1,
+            distance: 479.017,
+            duration: 204.045,
+            geometry:
+              "usvjpBkmden@eFkF{A{A_DgCmFwEoIkFiCi@eEe@eHDe@`HkIWqL_@OuMkOi_@{BwFeAgCqB}EyCsHo@{A_CqFqFeMyNiPwGmHwAaBsBeBiA|RqAtX]`NAnXJfHp@v`@b@~X",
+            legs: [
+              {
+                distance: 479.017,
+                duration: 204.045,
+                steps: [],
+                summary: "",
+                weight: 624.039,
+              },
+            ],
+            weight: 624.039,
+            weight_name: "auto",
+          },
+        ],
+        tracepoints: [
+          {
+            alternatives_count: 0,
+            distance: 2.249,
+            location: [24.74263, 59.436875],
+            matchings_index: 0,
+            name: "",
+            waypoint_index: 0,
+          },
+          {
+            alternatives_count: 0,
+            distance: 30.202,
+            location: [24.742656, 59.43937],
+            matchings_index: 0,
+            name: "",
+            waypoint_index: 1,
+          },
+        ],
+      }),
+    );
+
+    const response = await api.mapMatch({
+      mapMatchRequest: {
+        shape: [
+          { lat: 59.436884, lon: 24.742595 },
+          { lat: 59.4391, lon: 24.7427 },
+        ],
+        costing: "auto",
+        shapeMatch: "walk_or_snap",
+        format: "osrm",
+        directionsType: "none",
+      },
+    });
+
+    expect(
+      JSON.parse(fetchMock.mock.calls[0][1]?.body as string),
+    ).toMatchObject({
+      format: "osrm",
+    });
+    expect(instanceOfOsrmMapMatchResponse(response)).toBe(true);
+    expect(response).toMatchObject({
+      code: "Ok",
+      matchings: [{ confidence: 1, weightName: "auto" }],
+      tracepoints: [{ waypointIndex: 0 }, { waypointIndex: 1 }],
+    });
   });
 
   test("trace_attributes endpoint data parsing", async () => {
@@ -6797,6 +6961,9 @@ describe("GeospatialApi unit tests", () => {
     test("map_match endpoint integration test", async () => {
       const res = await api.mapMatch({ mapMatchRequest: mapMatchRequest });
 
+      if (!instanceOfMapMatchRouteResponse(res)) {
+        throw new Error("Expected a route-format map match response");
+      }
       expect(res.id).toEqual(mapMatchRequest.id);
       expect(res.trip.status).toEqual(0);
       expect(res.trip.units).toEqual("miles");

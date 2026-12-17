@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Version 10.0.0 - 2026-12-16
+
+Generated from Stadia Maps OpenAPI 12.0.0 with OpenAPI Generator 7.28.0.
+
+### Added
+
+- Standard routing adds `auto_pedestrian`,
+  which finds parking near the destination
+  and routes the final leg on foot.
+  Standard routes, optimized routes, and matrices now accept [linear cost factors](https://docs.stadiamaps.com/guides/getting-the-best-routes-with-valhalla-turn-by-turn-directions-apis/#linear-cost-factors)
+  to favor or discourage traversal of selected roads.
+- Routing adds Arabic (Saudi Arabia), Australian English, Hebrew, Korean,
+  Mongolian, Vietnamese, and Simplified Chinese instructions.
+  Route responses can include turn lanes, administrative crossings, and floor-level changes.
+- Isochrones now support a reverse parameter!
+- Matrix responses expose significantly more location-level detail than before.
+- Nearest Roads and Trace Attributes expose additional road
+  metadata, including numeric speed limits or `"unlimited"` when available.
+
+### Changed
+
+- **Breaking (SDK imports).** `HighwayClassificationUseEnum` was removed. Use
+  `EdgeUse` for type annotations and constants. Existing string values such as
+  `"road"` still work in `HighwayClassification.use` and in JSON,
+  so whis will probably not break existing source code.
+- Nullable response fields preserve explicit `null`. Check for both `null`
+  and `undefined` when handling missing values such as autocomplete v2 geometry.
+- Matrix cells now use camel-case names such as `fromIndex` and `toIndex`.
+
 ## Version 9.1.0 - 2026-04-10
 
 ### Added

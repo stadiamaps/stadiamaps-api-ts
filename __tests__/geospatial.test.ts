@@ -1,6 +1,6 @@
 import { GeospatialApi, Configuration } from "../src";
 import { shouldRunIntegrationTests, apiKey } from "./utils";
-import { disableFetchMocks, enableFetchMocks } from "jest-fetch-mock";
+import fetchMock from "jest-fetch-mock";
 
 // Fixtures captured from the API
 const seoul = { lat: 37.56, lng: 126.99 };
@@ -34,18 +34,10 @@ const mockHeightRes = {
 };
 
 describe("GeospatialApi unit tests", () => {
-  const api = new GeospatialApi();
-
-  beforeAll(() => {
-    enableFetchMocks();
-  });
+  const api = new GeospatialApi(new Configuration({ fetchApi: fetchMock }));
 
   beforeEach(() => {
     fetchMock.resetMocks();
-  });
-
-  afterAll(() => {
-    disableFetchMocks();
   });
 
   test("TZ endpoint data parsing", async () => {
